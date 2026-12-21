@@ -30,3 +30,12 @@ Settings are read from environment variables, loaded from a .env file. The .env 
 ## Time zone
 
 TIME_ZONE is Asia/Kathmandu. USE_TZ = True makes Django store all dates and times in the database in UTC, one standard time. It converts them to the local time zone only when showing them to users.
+## Development
+
+1. pip install -r requirements-dev.txt
+2. pre-commit install  (runs Ruff and other checks before every commit)
+3. pytest  (uses config.settings.test)
+4. ruff check . and ruff format --check .
+
+Settings live in config/settings: base.py (shared), dev.py, prod.py and test.py.
+manage.py uses dev, wsgi.py and asgi.py use prod. prod always runs with DEBUG off.
