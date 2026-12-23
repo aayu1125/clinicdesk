@@ -22,6 +22,7 @@ def load_settings(module, tmp_path, env_vars=None):
         "PATH": os.environ.get("PATH", ""),
         "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
         "DJANGO_ENV_FILE": str(empty_env_file),
+        "DATABASE_URL": "postgres://user:pass@127.0.0.1:5433/db",
         **(env_vars or {}),
     }
     return subprocess.run(  # noqa: S603 - fixed command, no user input
