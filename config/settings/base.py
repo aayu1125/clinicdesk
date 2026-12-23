@@ -75,12 +75,11 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
-}
+DATABASES = {"default": env.db("DATABASE_URL")}
+# Reuse a database connection for up to 60 seconds instead of reconnecting on every request.
+DATABASES["default"]["CONN_MAX_AGE"] = 60
+# Before reusing a kept-open connection, check that it still works and reconnect if it does not.
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 
 # Password validation
