@@ -39,3 +39,42 @@ TIME_ZONE is Asia/Kathmandu. USE_TZ = True makes Django store all dates and time
 
 Settings live in config/settings: base.py (shared), dev.py, prod.py and test.py.
 manage.py uses dev, wsgi.py and asgi.py use prod. prod always runs with DEBUG off.
+## Database (PostgreSQL with Docker)
+
+The app uses PostgreSQL 17, started with Docker Compose. Docker Desktop must be running.
+The database port is published on `127.0.0.1:5433` only, so it is not reachable from other computers.
+
+Before the first start, copy `.env.example` to `.env`, then set your own `POSTGRES_PASSWORD` and use the same password inside `DATABASE_URL`. `.env` is never committed.
+
+Start the database and wait until it is healthy:
+
+```
+docker compose up -d --wait
+docker compose ps
+```
+
+Create the tables:
+
+```
+python manage.py migrate
+```
+
+Run the tests (the database must be running; pytest makes its own temporary test database):
+
+```
+pytest
+```
+
+Health check: `GET /healthz/` returns `200 {"status": "ok"}` when the database answers and `503 {"status": "error"}` when it does not. It needs no login, is never cached, and never shows error details.
+
+Stop the database (your data is kept):
+
+```
+docker compose down
+```
+
+Stop it and delete all its data (removes the volume):
+
+```
+docker compose down -v
+```
