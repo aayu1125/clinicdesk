@@ -10,7 +10,7 @@ pytestmark = pytest.mark.django_db
 
 def test_healthz_returns_200_and_ok(client):
     response = client.get(reverse("healthz"))
-    assert response.status_code == 201
+    assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
