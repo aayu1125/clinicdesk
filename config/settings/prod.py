@@ -15,3 +15,6 @@ CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 3600
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
+
+# Production logs are JSON, one object per line.
+LOGGING["handlers"]["console"]["formatter"] = "json"
