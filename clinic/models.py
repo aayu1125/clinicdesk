@@ -1,3 +1,5 @@
+import datetime
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -121,3 +123,116 @@ class Patient(models.Model):
 
         if errors:
             raise ValidationError(errors)
+
+
+def minutes_of(value):
+    """Minutes since midnight for a time of day."""
+    return value.hour * 60 + value.minute
+
+
+class WeeklySchedule(models.Model):
+    class Weekday(models.IntegerChoices):
+        MONDAY = 0, "Monday"
+        TUESDAY = 1, "Tuesday"
+        WEDNESDAY = 2, "Wednesday"
+        THURSDAY = 3, "Thursday"
+        FRIDAY = 4, "Friday"
+        SATURDAY = 5, "Saturday"
+        SUNDAY = 6, "Sunday"
+
+    SLOT_LENGTHS = (10, 15, 20, 30)
+
+    doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.PROTECT,
+        related_name="weekly_schedules",
+    )
+    weekday = models.PositiveSmallIntegerField(choices=Weekday.choices)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    slot_minutes = models.PositiveSmallIntegerField(
+        choices=[(minutes, f"{minutes} minutes") for minutes in SLOT_LENGTHS],
+        default=15,
+    )
+
+    class Meta:
+        ordering = ["doctor", "weekday", "start_time"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_time__gt=models.F("start_time")),
+                name="clinic_schedule_end_after_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(slot_minutes__in=[10, 15, 20, 30]),
+                name="clinic_schedule_slot_length_allowed",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(start_time__gte=datetime.time(6, 0))
+                & models.Q(end_time__lte=datetime.time(21, 0)),
+                name="clinic_schedule_hours_06_to_21",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.doctor} {self.get_weekday_display()} "
+            f"{self.start_time:%H:%M}-{self.end_time:%H:%M}"
+        )
+
+    def clean(self):
+        super().clean()
+        if self.start_time is None or self.end_time is None:
+            return
+
+        errors = {}
+        start = minutes_of(self.start_time)
+        end = minutes_of(self.end_time)
+
+        if end <= start:
+            errors["end_time"] = "End time must be after start time."
+        elif self.slot_minutes and (end - start) % self.slot_minutes != 0:
+            errors["slot_minutes"] = "The block length must be a whole number of slots."
+
+        if not errors and self.doctor_id and self.weekday is not None:
+            overlapping = WeeklySchedule.objects.filter(
+                doctor_id=self.doctor_id,
+                weekday=self.weekday,
+                start_time__lt=self.end_time,
+                end_time__gt=self.start_time,
+            ).exclude(pk=self.pk)
+            if overlapping.exists():
+                errors["start_time"] = (
+                    "This block overlaps another block of the same doctor on the same weekday."
+                )
+
+        if errors:
+            raise ValidationError(errors)
+
+
+class TimeOff(models.Model):
+    doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.PROTECT,
+        related_name="time_off",
+    )
+    first_date = models.DateField()
+    last_date = models.DateField()
+    reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["first_date"]
+        verbose_name_plural = "time off"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(last_date__gte=models.F("first_date")),
+                name="clinic_timeoff_last_not_before_first",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.doctor} {self.first_date} to {self.last_date}"
+
+    def clean(self):
+        super().clean()
+        if self.first_date and self.last_date and self.last_date < self.first_date:
+            raise ValidationError({"last_date": "Last date cannot be before the first date."})

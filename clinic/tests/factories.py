@@ -4,7 +4,7 @@ from decimal import Decimal
 import factory
 
 from accounts.tests.factories import UserFactory
-from clinic.models import Department, Doctor, Patient
+from clinic.models import Department, Doctor, Patient, TimeOff, WeeklySchedule
 
 
 class DepartmentFactory(factory.django.DjangoModelFactory):
@@ -34,3 +34,24 @@ class PatientFactory(factory.django.DjangoModelFactory):
     phone = factory.Sequence(lambda n: f"98{n:08d}")
     date_of_birth = datetime.date(1990, 1, 15)
     sex = Patient.Sex.FEMALE
+
+
+class WeeklyScheduleFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = WeeklySchedule
+
+    doctor = factory.SubFactory(DoctorFactory)
+    weekday = WeeklySchedule.Weekday.MONDAY
+    start_time = datetime.time(9, 0)
+    end_time = datetime.time(12, 0)
+    slot_minutes = 30
+
+
+class TimeOffFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = TimeOff
+
+    doctor = factory.SubFactory(DoctorFactory)
+    first_date = datetime.date(2027, 1, 4)
+    last_date = datetime.date(2027, 1, 6)
+    reason = "Holiday"
