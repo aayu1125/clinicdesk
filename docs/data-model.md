@@ -1,7 +1,7 @@
 # ClinicDesk data model
 
 Six tables are planned. Day 7 builds the first three: Department, Doctor and Patient.
-WeeklySchedule, TimeOff and Appointment come in later days.
+Day 8 adds WeeklySchedule and TimeOff. Appointment comes in a later day.
 
 ```mermaid
 erDiagram
@@ -44,12 +44,14 @@ erDiagram
         int weekday
         time start_time
         time end_time
+        int slot_minutes
     }
     TIME_OFF {
         bigint id PK
         bigint doctor_id FK
-        datetime starts_at
-        datetime ends_at
+        date first_date
+        date last_date
+        string reason
     }
     APPOINTMENT {
         bigint id PK
@@ -81,7 +83,7 @@ Medical history must never disappear because somebody deletes a department or a 
 # ClinicDesk data model
 
 Six tables are planned. Day 7 builds the first three: Department, Doctor and Patient.
-WeeklySchedule, TimeOff and Appointment come in later days.
+Day 8 adds WeeklySchedule and TimeOff. Appointment comes in a later day.
 
 ```mermaid
 erDiagram
@@ -124,12 +126,14 @@ erDiagram
         int weekday
         time start_time
         time end_time
+        int slot_minutes
     }
     TIME_OFF {
         bigint id PK
         bigint doctor_id FK
-        datetime starts_at
-        datetime ends_at
+        date first_date
+        date last_date
+        string reason
     }
     APPOINTMENT {
         bigint id PK
@@ -159,9 +163,23 @@ Medical history must never disappear because somebody deletes a department or a 
 | Doctor.user | PROTECT | A user with a doctor profile cannot be deleted by mistake, so the doctor's past appointments stay safe |
 | Doctor.department | PROTECT | A department that still has doctors cannot be deleted; make it inactive instead |
 | Patient.user | SET_NULL | The patient record is medical history; only the login link is removed |
-| WeeklySchedule.doctor | PROTECT | Planned for a later day; a doctor with data is never wiped silently |
-| TimeOff.doctor | PROTECT | Planned for a later day; same reason as the schedule |
+| WeeklySchedule.doctor | PROTECT | A doctor who has weekly hours cannot be deleted by mistake |
+| TimeOff.doctor | PROTECT | Same reason as the weekly schedule |
 | Appointment.doctor | PROTECT | An appointment is medical history, so a doctor with appointments cannot be deleted |
 | Appointment.patient | PROTECT | An appointment is medical history, so a patient with appointments cannot be deleted |
 
 Instead of deleting, records are made inactive with is_active.
+
+
+## Scheduling constraints (Day 8)
+
+| Table | Constraint | Rule |
+| --- | --- | --- |
+| WeeklySchedule | CheckConstraint | end_time is after start_time |
+| WeeklySchedule | CheckConstraint | slot_minutes is 10, 15, 20 or 30 |
+| WeeklySchedule | CheckConstraint | hours are between 06:00 and 21:00 |
+| TimeOff | CheckConstraint | last_date is not before first_date |
+
+Overlapping blocks of one doctor on one weekday are refused in clean(). Touching blocks are allowed. A block must be a whole number of slots.
+
+slots_for(doctor, local_date) in clinic/scheduling.py returns the slot start times of one day as aware datetimes in Asia/Kathmandu. It returns an empty list on a time off day and runs at most 2 queries.
