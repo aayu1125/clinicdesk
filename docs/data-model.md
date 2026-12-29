@@ -1,7 +1,7 @@
 # ClinicDesk data model
 
 Six tables are planned. Day 7 builds the first three: Department, Doctor and Patient.
-Day 8 adds WeeklySchedule and TimeOff. Appointment comes in a later day.
+Day 8 adds WeeklySchedule and TimeOff. Day 9 adds Appointment, so all six tables now exist.
 
 ```mermaid
 erDiagram
@@ -12,6 +12,7 @@ erDiagram
     DOCTOR ||--o{ TIME_OFF : "takes"
     DOCTOR ||--o{ APPOINTMENT : "sees"
     PATIENT ||--o{ APPOINTMENT : "books"
+    USER ||--o{ APPOINTMENT : "creates"
 
     DEPARTMENT {
         bigint id PK
@@ -60,6 +61,10 @@ erDiagram
         datetime starts_at
         datetime ends_at
         string status
+        string reason
+        bigint created_by_id FK
+        datetime created_at
+        datetime updated_at
     }
 ```
 
@@ -83,7 +88,7 @@ Medical history must never disappear because somebody deletes a department or a 
 # ClinicDesk data model
 
 Six tables are planned. Day 7 builds the first three: Department, Doctor and Patient.
-Day 8 adds WeeklySchedule and TimeOff. Appointment comes in a later day.
+Day 8 adds WeeklySchedule and TimeOff. Day 9 adds Appointment, so all six tables now exist.
 
 ```mermaid
 erDiagram
@@ -94,6 +99,7 @@ erDiagram
     DOCTOR ||--o{ TIME_OFF : "takes"
     DOCTOR ||--o{ APPOINTMENT : "sees"
     PATIENT ||--o{ APPOINTMENT : "books"
+    USER ||--o{ APPOINTMENT : "creates"
 
     DEPARTMENT {
         bigint id PK
@@ -142,6 +148,10 @@ erDiagram
         datetime starts_at
         datetime ends_at
         string status
+        string reason
+        bigint created_by_id FK
+        datetime created_at
+        datetime updated_at
     }
 ```
 
@@ -167,6 +177,7 @@ Medical history must never disappear because somebody deletes a department or a 
 | TimeOff.doctor | PROTECT | Same reason as the weekly schedule |
 | Appointment.doctor | PROTECT | An appointment is medical history, so a doctor with appointments cannot be deleted |
 | Appointment.patient | PROTECT | An appointment is medical history, so a patient with appointments cannot be deleted |
+| Appointment.created_by | PROTECT | Who made a booking is part of the history, so a user who created appointments cannot be deleted; make the user inactive instead |
 
 Instead of deleting, records are made inactive with is_active.
 
@@ -183,3 +194,18 @@ Instead of deleting, records are made inactive with is_active.
 Overlapping blocks of one doctor on one weekday are refused in clean(). Touching blocks are allowed. A block must be a whole number of slots.
 
 slots_for(doctor, local_date) in clinic/scheduling.py returns the slot start times of one day as aware datetimes in Asia/Kathmandu. It returns an empty list on a time off day and runs at most 2 queries.
+
+
+## Appointment rules (Day 9)
+
+| Table | Constraint | Rule |
+| --- | --- | --- |
+| Appointment | CheckConstraint | ends_at is after starts_at |
+| Appointment | ExclusionConstraint | One doctor cannot have two active appointments with overlapping time ranges |
+| Appointment | ExclusionConstraint | One patient cannot have two active appointments with overlapping time ranges |
+
+Active means the status is not cancelled. The time range is half-open, [starts_at, ends_at), so 09:00 to 09:15 and 09:15 to 09:30 do not clash. Migration 0003 creates the btree_gist extension, so PostgreSQL can compare a doctor or patient id together with a time range. Indexes on (doctor, starts_at) and (patient, starts_at) serve the day views. for_local_day filters starts_at between two Kathmandu midnights, so these indexes can be used.
+
+## Why a check in Python is not enough
+
+Imagine two receptionists book the same doctor at 09:00 at the same moment. Each request first asks the database whether 09:00 is free, and both get the answer yes, because neither has saved yet. Then both save, and the doctor has two patients at the same time. This is a race: checking and saving are two separate steps, and another request can slip in between them. A Python check also runs only when we call it, so the admin page, a script or the shell can skip it. An exclusion constraint is checked by PostgreSQL inside the insert itself, so it is one step and nothing can slip in between. When two requests race, one insert wins and the other fails with an IntegrityError, which the app can turn into a message like "this time was just taken". So a Python check is only for friendly messages, and the database rule is what protects the data.

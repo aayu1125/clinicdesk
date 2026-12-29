@@ -4,7 +4,8 @@ from decimal import Decimal
 import factory
 
 from accounts.tests.factories import UserFactory
-from clinic.models import Department, Doctor, Patient, TimeOff, WeeklySchedule
+from clinic.models import Appointment, Department, Doctor, Patient, TimeOff, WeeklySchedule
+from clinic.scheduling import KATHMANDU
 
 
 class DepartmentFactory(factory.django.DjangoModelFactory):
@@ -55,3 +56,15 @@ class TimeOffFactory(factory.django.DjangoModelFactory):
     first_date = datetime.date(2027, 1, 4)
     last_date = datetime.date(2027, 1, 6)
     reason = "Holiday"
+
+
+class AppointmentFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = Appointment
+
+    patient = factory.SubFactory(PatientFactory)
+    doctor = factory.SubFactory(DoctorFactory)
+    created_by = factory.SubFactory(UserFactory)
+    starts_at = datetime.datetime(2027, 1, 4, 9, 0, tzinfo=KATHMANDU)
+    ends_at = factory.LazyAttribute(lambda o: o.starts_at + datetime.timedelta(minutes=15))
+    reason = "Check-up"
