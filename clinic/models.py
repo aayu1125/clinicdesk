@@ -1,6 +1,8 @@
 import datetime
 
 from django.conf import settings
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -236,3 +238,98 @@ class TimeOff(models.Model):
         super().clean()
         if self.first_date and self.last_date and self.last_date < self.first_date:
             raise ValidationError({"last_date": "Last date cannot be before the first date."})
+
+
+class TsTzRange(models.Func):
+    """TSTZRANGE(start, end, '[)'): the start is inside the range, the end is outside."""
+
+    function = "TSTZRANGE"
+    output_field = DateTimeRangeField()
+
+
+class AppointmentQuerySet(models.QuerySet):
+    def active(self):
+        """Appointments that still take up time: everything except cancelled."""
+        return self.exclude(status=Appointment.Status.CANCELLED)
+
+    def upcoming(self, now):
+        return self.active().filter(starts_at__gte=now).order_by("starts_at")
+
+    def overlapping(self, start, end):
+        """Appointments that overlap [start, end). Touching ones do not count."""
+        return self.filter(starts_at__lt=end, ends_at__gt=start)
+
+    def for_local_day(self, local_date):
+        """Appointments that start on one calendar day in Kathmandu time."""
+        zone = timezone.get_default_timezone()
+        day_start = datetime.datetime.combine(local_date, datetime.time.min, tzinfo=zone)
+        next_day = datetime.datetime.combine(
+            local_date + datetime.timedelta(days=1), datetime.time.min, tzinfo=zone
+        )
+        return self.filter(starts_at__gte=day_start, starts_at__lt=next_day)
+
+
+class Appointment(models.Model):
+    class Status(models.TextChoices):
+        BOOKED = "booked", "Booked"
+        CONFIRMED = "confirmed", "Confirmed"
+        CHECKED_IN = "checked_in", "Checked in"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+        NO_SHOW = "no_show", "No show"
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.BOOKED)
+    reason = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="appointments_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = AppointmentQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["starts_at"]
+        indexes = [
+            models.Index(fields=["doctor", "starts_at"], name="clinic_appt_doctor_start_idx"),
+            models.Index(fields=["patient", "starts_at"], name="clinic_appt_patient_start_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ends_at__gt=models.F("starts_at")),
+                name="clinic_appt_end_after_start",
+            ),
+            ExclusionConstraint(
+                name="clinic_appt_no_doctor_overlap",
+                expressions=[
+                    (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
+                    ("doctor", RangeOperators.EQUAL),
+                ],
+                condition=~models.Q(status="cancelled"),
+            ),
+            ExclusionConstraint(
+                name="clinic_appt_no_patient_overlap",
+                expressions=[
+                    (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
+                    ("patient", RangeOperators.EQUAL),
+                ],
+                condition=~models.Q(status="cancelled"),
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.patient} with {self.doctor} at {self.starts_at:%Y-%m-%d %H:%M}"
