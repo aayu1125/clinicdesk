@@ -36,6 +36,7 @@ erDiagram
         string phone "10 digits, starts 97 or 98"
         date date_of_birth
         string sex
+        int record_number UK
         datetime created_at
         datetime updated_at
     }
@@ -63,6 +64,7 @@ erDiagram
         string status
         string reason
         bigint created_by_id FK
+        decimal fee_at_booking
         datetime created_at
         datetime updated_at
     }
@@ -123,6 +125,7 @@ erDiagram
         string phone "10 digits, starts 97 or 98"
         date date_of_birth
         string sex
+        int record_number UK
         datetime created_at
         datetime updated_at
     }
@@ -150,6 +153,7 @@ erDiagram
         string status
         string reason
         bigint created_by_id FK
+        decimal fee_at_booking
         datetime created_at
         datetime updated_at
     }
@@ -209,3 +213,10 @@ Active means the status is not cancelled. The time range is half-open, [starts_a
 ## Why a check in Python is not enough
 
 Imagine two receptionists book the same doctor at 09:00 at the same moment. Each request first asks the database whether 09:00 is free, and both get the answer yes, because neither has saved yet. Then both save, and the doctor has two patients at the same time. This is a race: checking and saving are two separate steps, and another request can slip in between them. A Python check also runs only when we call it, so the admin page, a script or the shell can skip it. An exclusion constraint is checked by PostgreSQL inside the insert itself, so it is one step and nothing can slip in between. When two requests race, one insert wins and the other fails with an IntegrityError, which the app can turn into a message like "this time was just taken". So a Python check is only for friendly messages, and the database rule is what protects the data.
+
+
+## Record numbers and booking fees (Day 10)
+
+- Patient.record_number is a whole number taken from the PostgreSQL sequence clinic_patient_record_seq. It is shown as CD- plus 6 digits (Patient.record_label), for example CD-000123. It is required and unique. Gaps are fine, duplicates are not.
+- Appointment.fee_at_booking holds the doctor's fee at the moment of booking, so a later fee change does not rewrite old appointments.
+- Both were added in three migrations: 0004 adds the sequence and the optional columns, 0005 fills the old rows (patients in created_at, id order; fees with one UPDATE and a subquery), and 0006 makes the columns required and the record number unique.
