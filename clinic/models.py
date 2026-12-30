@@ -5,7 +5,7 @@ from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
-from django.db import models
+from django.db import connection, models
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -81,6 +81,7 @@ class Patient(models.Model):
     phone = models.CharField(max_length=20)
     date_of_birth = models.DateField()
     sex = models.CharField(max_length=1, choices=Sex.choices)
+    record_number = models.PositiveIntegerField(unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -101,6 +102,18 @@ class Patient(models.Model):
 
     def __str__(self):
         return self.full_name
+
+    def save(self, *args, **kwargs):
+        if self.record_number is None:
+            self.record_number = next_record_number()
+        super().save(*args, **kwargs)
+
+    @property
+    def record_label(self):
+        """The record number as people see it, for example CD-000123."""
+        if self.record_number is None:
+            return ""
+        return f"CD-{self.record_number:06d}"
 
     def clean(self):
         super().clean()
@@ -292,6 +305,7 @@ class Appointment(models.Model):
     ends_at = models.DateTimeField()
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.BOOKED)
     reason = models.CharField(max_length=300, blank=True)
+    fee_at_booking = models.DecimalField(max_digits=7, decimal_places=2, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -333,3 +347,15 @@ class Appointment(models.Model):
 
     def __str__(self):
         return f"{self.patient} with {self.doctor} at {self.starts_at:%Y-%m-%d %H:%M}"
+
+    def save(self, *args, **kwargs):
+        if self.fee_at_booking is None:
+            self.fee_at_booking = self.doctor.consultation_fee
+        super().save(*args, **kwargs)
+
+
+def next_record_number():
+    """Take the next patient record number from the PostgreSQL sequence."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT nextval('clinic_patient_record_seq')")
+        return cursor.fetchone()[0]
