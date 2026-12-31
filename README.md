@@ -78,3 +78,11 @@ Stop it and delete all its data (removes the volume):
 ```
 docker compose down -v
 ```
+
+## Demo data
+
+`python manage.py seed_demo` fills the database with fake departments, doctors, schedules, patients and appointments. It only runs when `DEBUG` is True.
+
+Options: `--doctors 30`, `--patients 10000`, `--days 60` (half in the past, half in the future), `--seed 42`, `--clear` (deletes ALL clinic data and the demo users first), `--batch-size 2000`, `--today YYYY-MM-DD` (fixes "now", so a run is fully repeatable).
+
+All demo users have the password `demo-pass`. Patient record numbers come from a database sequence, which `--clear` restarts at 1.

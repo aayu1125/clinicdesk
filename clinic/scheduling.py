@@ -6,6 +6,18 @@ from clinic.models import TimeOff, WeeklySchedule
 KATHMANDU = ZoneInfo("Asia/Kathmandu")
 
 
+def block_slots(local_date, start_time, end_time, slot_minutes):
+    """Slot start times of one schedule block on one Kathmandu date (no database access)."""
+    step = datetime.timedelta(minutes=slot_minutes)
+    start = datetime.datetime.combine(local_date, start_time, tzinfo=KATHMANDU)
+    end = datetime.datetime.combine(local_date, end_time, tzinfo=KATHMANDU)
+    slots = []
+    while start + step <= end:
+        slots.append(start)
+        start += step
+    return slots
+
+
 def slots_for(doctor, local_date):
     """Return the bookable slot start times of a doctor on one Kathmandu date.
 
@@ -25,10 +37,5 @@ def slots_for(doctor, local_date):
 
     slots = []
     for block in blocks:
-        step = datetime.timedelta(minutes=block.slot_minutes)
-        start = datetime.datetime.combine(local_date, block.start_time, tzinfo=KATHMANDU)
-        end = datetime.datetime.combine(local_date, block.end_time, tzinfo=KATHMANDU)
-        while start + step <= end:
-            slots.append(start)
-            start += step
+        slots.extend(block_slots(local_date, block.start_time, block.end_time, block.slot_minutes))
     return sorted(slots)
