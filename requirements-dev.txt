@@ -4,3 +4,4 @@ pre_commit==4.7.0
 pytest==9.2.0
 pytest-django==4.14.0
 ruff==0.17.8
+Faker==40.83.0
