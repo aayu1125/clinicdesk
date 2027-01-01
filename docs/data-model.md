@@ -208,7 +208,7 @@ slots_for(doctor, local_date) in clinic/scheduling.py returns the slot start tim
 | Appointment | ExclusionConstraint | One doctor cannot have two active appointments with overlapping time ranges |
 | Appointment | ExclusionConstraint | One patient cannot have two active appointments with overlapping time ranges |
 
-Active means the status is not cancelled. The time range is half-open, [starts_at, ends_at), so 09:00 to 09:15 and 09:15 to 09:30 do not clash. Migration 0003 creates the btree_gist extension, so PostgreSQL can compare a doctor or patient id together with a time range. Indexes on (doctor, starts_at) and (patient, starts_at) serve the day views. for_local_day filters starts_at between two Kathmandu midnights, so these indexes can be used.
+Active means the status is not cancelled. The time range is half-open, [starts_at, ends_at), so 09:00 to 09:15 and 09:15 to 09:30 do not clash. Migration 0003 creates the btree_gist extension, so PostgreSQL can compare a doctor or patient id together with a time range. Indexes on (doctor, starts_at) and (patient, starts_at) serve the day views. for_local_day filters starts_at between two Kathmandu midnights, so these indexes can be used. Day 12 adds a third index, clinic_appt_patient_next_idx, on (patient, starts_at) that also stores the doctor and only covers active (not cancelled) rows. It makes "next appointment of every patient" an index-only scan. See docs/orm-notes.md.
 
 ## Why a check in Python is not enough
 
