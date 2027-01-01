@@ -321,6 +321,14 @@ class Appointment(models.Model):
         indexes = [
             models.Index(fields=["doctor", "starts_at"], name="clinic_appt_doctor_start_idx"),
             models.Index(fields=["patient", "starts_at"], name="clinic_appt_patient_start_idx"),
+            # For "next appointment of every patient" (Day 12): only active rows, and the doctor
+            # is stored inside the index, so PostgreSQL can answer from the index alone.
+            models.Index(
+                fields=["patient", "starts_at"],
+                include=["doctor"],
+                condition=~models.Q(status="cancelled"),
+                name="clinic_appt_patient_next_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(
